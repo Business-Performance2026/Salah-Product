@@ -339,6 +339,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-functions-compat.js"></script>
 <!-- PDF export -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -414,10 +415,13 @@ input:focus{outline:none;border-color:var(--green);}
         <div class="barcode-row">
           <div class="field"><input type="text" id="pBarcode" placeholder="امسحه بالكاميرا أو اكتبه يدويًا" data-i18n-placeholder="barcodePh"></div>
           <button class="icon-btn" onclick="openScanner()" title="مسح بالكاميرا">📷</button>
+          <button class="icon-btn" onclick="triggerAiProductScan()" title="تعرّف على المنتج بالذكاء الاصطناعي" data-i18n-title="aiScanTitle">✨</button>
         </div>
         <div class="price-alert" id="priceAlert"></div>
         <div class="price-alert" id="storeAlert"></div>
+        <div class="price-alert same" id="aiScanAlert" style="display:none;"></div>
       </div>
+      <input type="file" id="aiProductPhoto" accept="image/*" capture="environment" style="display:none" onchange="handleAiProductPhoto(event)">
       <div class="row">
         <div class="field autocomplete-wrap">
           <label data-i18n="productNameLabel">اسم المنتج</label>
@@ -818,7 +822,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v51'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v52'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -844,6 +848,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
+const functions = firebase.app().functions('us-central1');
 const FAKE_EMAIL_DOMAIN = 'mustryati-users.app';
 /* ===================================================== */
 
@@ -1177,7 +1182,7 @@ const I18N = {
     shopInfo:'معلومات التسوق', storeNameLabel:'اسم المحل', storeNamePh:'مثال: سوبر ماركت الرحمة',
     dateLabel:'التاريخ', budgetLabel:'حدد ميزانية تسوقك (اختياري)', budgetPh:'مثال: 300',
     addProduct:'إضافة منتج', editingBanner:'✏️ تعديل منتج بالسلة', cancelEdit:'إلغاء التعديل',
-    barcodeLabel:'الباركود (اختياري)', barcodePh:'امسحه بالكاميرا أو اكتبه يدويًا',
+    barcodeLabel:'الباركود (اختياري)', barcodePh:'امسحه بالكاميرا أو اكتبه يدويًا', aiScanTitle:'تعرّف على المنتج بالذكاء الاصطناعي',
     productNameLabel:'اسم المنتج', productNamePh:'مثال: حليب', qtyLabel:'الكمية',
     unitPiece:'🔢 بالقطعة', unitKg:'⚖️ بالوزن (كجم)', priceLabelPiece:'السعر (للقطعة)', priceLabelKg:'السعر لكل كيلو',
     weightLabel:'الوزن (كجم)', weightPh:'مثال: 0.750',
@@ -1219,7 +1224,7 @@ const I18N = {
     shopInfo:'Shopping Info', storeNameLabel:'Store Name', storeNamePh:'e.g. Rahma Supermarket',
     dateLabel:'Date', budgetLabel:'Set your shopping budget (optional)', budgetPh:'e.g. 300',
     addProduct:'Add Product', editingBanner:'✏️ Editing item in cart', cancelEdit:'Cancel Edit',
-    barcodeLabel:'Barcode (optional)', barcodePh:'Scan with camera or type manually',
+    barcodeLabel:'Barcode (optional)', barcodePh:'Scan with camera or type manually', aiScanTitle:'Identify product with AI',
     productNameLabel:'Product Name', productNamePh:'e.g. Milk', qtyLabel:'Quantity',
     unitPiece:'🔢 By Piece', unitKg:'⚖️ By Weight (kg)', priceLabelPiece:'Price (per piece)', priceLabelKg:'Price per kg',
     weightLabel:'Weight (kg)', weightPh:'e.g. 0.750',
@@ -1470,7 +1475,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   document.getElementById('storeName').addEventListener('input', e=>{ state.store=e.target.value; saveDraft(); });
   document.getElementById('tripDate').addEventListener('input', e=>{ state.date=e.target.value; saveDraft(); });
   document.getElementById('budgetAmount').addEventListener('input', e=>{ state.budget=e.target.value; saveDraft(); renderSummary(); });
-  document.getElementById('pBarcode').addEventListener('input', checkBarcodePrice);
+  document.getElementById('pBarcode').addEventListener('input', ()=>checkBarcodePrice(false));
   document.getElementById('pName').addEventListener('input', renderSuggestions);
   document.getElementById('pName').addEventListener('focus', renderSuggestions);
   document.addEventListener('click', (e)=>{
@@ -1831,7 +1836,7 @@ function selectSuggestion(idx){
   showStoreComparisonAlert(p.barcode, p.name);
 }
 
-async function checkBarcodePrice(){
+async function checkBarcodePrice(fromScanner){
   const code = document.getElementById('pBarcode').value.trim();
   const alertBox = document.getElementById('priceAlert');
   refPriceInfo = null;
@@ -1839,10 +1844,14 @@ async function checkBarcodePrice(){
   if(!currentUser) return;
   alertBox.style.display='none';
 
+  let knownGlobally = false;
+  let knownPersonally = false;
+
   // 1) الاسم/الوحدة/الصورة/حالة الضريبة من القاعدة المشتركة بين كل المستخدمين (لو موجود)
   try{
     const gdoc = await globalProductRef(code).get();
     if(gdoc.exists){
+      knownGlobally = true;
       const g = gdoc.data();
       document.getElementById('pName').value = document.getElementById('pName').value || g.name;
       setUnitMode(g.unit || 'piece');
@@ -1855,6 +1864,7 @@ async function checkBarcodePrice(){
   try{
     const doc = await basketRef().collection('products').doc(code).get();
     if(doc.exists){
+      knownPersonally = true;
       const info = doc.data();
       refPriceInfo = info;
       document.getElementById('pName').value = document.getElementById('pName').value || info.name;
@@ -1870,6 +1880,78 @@ async function checkBarcodePrice(){
     }
   }catch(e){}
   showStoreComparisonAlert(code, document.getElementById('pName').value);
+
+  const isKnown = knownGlobally || knownPersonally || !!document.getElementById('pName').value.trim();
+
+  if(fromScanner){
+    if(isKnown){
+      showToast('📦 المنتج مسجّل — تعبّت بياناته ✔');
+    } else {
+      // الباركود جديد كلياً — نطلب صورة المنتج عشان الذكاء الاصطناعي يتعرف على اسمه
+      showToast('الباركود جديد — صوّر المنتج الآن 📷');
+      setTimeout(()=>{ document.getElementById('aiProductPhoto').click(); }, 500);
+    }
+  }
+  return isKnown;
+}
+
+/* ---- تعرّف على المنتج بالذكاء الاصطناعي (صورة واحدة ← الاسم + الباركود إن ظهر) ---- */
+let aiScanBusy = false;
+
+function triggerAiProductScan(){
+  if(aiScanBusy) return;
+  document.getElementById('aiProductPhoto').click();
+}
+
+async function handleAiProductPhoto(e){
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if(!file) return;
+  if(!currentUser){ showToast('سجّل الدخول أول'); return; }
+
+  const alertBox = document.getElementById('aiScanAlert');
+  aiScanBusy = true;
+  alertBox.style.display = 'flex';
+  alertBox.className = 'price-alert same';
+  alertBox.textContent = '✨ جاري التعرف على المنتج...';
+
+  try{
+    // صورة للعرض/الحفظ (جودة أعلى شوي)، وصورة ثانية مرسلة للذكاء الاصطناعي
+    const displayImage = await compressImageFile(file, 900, 0.7);
+    const aiImage = await compressImageFile(file, 1024, 0.85);
+
+    currentImageDataUrl = displayImage;
+    showImagePreview(displayImage);
+
+    const scanProduct = functions.httpsCallable('scanProduct');
+    const res = await scanProduct({ image: aiImage });
+    const result = (res && res.data) || {};
+    const name = (result.name || '').trim();
+    const barcode = (result.barcode || '').trim();
+
+    if(name){
+      document.getElementById('pName').value = document.getElementById('pName').value.trim() || name;
+    }
+    if(barcode && !document.getElementById('pBarcode').value.trim()){
+      document.getElementById('pBarcode').value = barcode;
+    }
+
+    if(name){
+      alertBox.className = 'price-alert same';
+      alertBox.textContent = `✔ تعرّفنا عليه: ${name}`;
+    } else {
+      alertBox.className = 'price-alert up';
+      alertBox.textContent = 'ما قدرنا نقرأ اسم المنتج من الصورة — اكتبه يدويًا';
+    }
+    setTimeout(()=>{ alertBox.style.display='none'; }, 4000);
+  }catch(err){
+    console.error('AI product scan error:', err);
+    alertBox.className = 'price-alert up';
+    alertBox.textContent = 'صار خطأ بالتعرف على المنتج، اكتب البيانات يدويًا';
+    setTimeout(()=>{ alertBox.style.display='none'; }, 4000);
+  }finally{
+    aiScanBusy = false;
+  }
 }
 
 document.addEventListener('input', (e)=>{
@@ -3391,7 +3473,7 @@ async function openScanner(targetId){
           const codes = await detector.detect(video);
           if(codes.length){
             document.getElementById(targetId).value = codes[0].rawValue;
-            if(targetId === 'pBarcode') checkBarcodePrice();
+            if(targetId === 'pBarcode') checkBarcodePrice(true);
             closeScanner();
             showToast('تم مسح الباركود ✔');
           }
