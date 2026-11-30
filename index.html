@@ -822,7 +822,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v53'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v54'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -1920,8 +1920,11 @@ async function handleAiProductPhoto(e){
     const displayImage = await compressImageFile(file, 900, 0.7);
     const aiImage = await compressImageFile(file, 1024, 0.85);
 
-    currentImageDataUrl = displayImage;
-    showImagePreview(displayImage);
+    // لا نستبدل صورة المنتج لو موجودة (مثلاً لما نصوّر لوحة السعر بعد صورة المنتج)
+    if(!currentImageDataUrl){
+      currentImageDataUrl = displayImage;
+      showImagePreview(displayImage);
+    }
 
     const scanProduct = functions.httpsCallable('scanProduct');
     const res = await scanProduct({ image: aiImage });
@@ -1935,12 +1938,20 @@ async function handleAiProductPhoto(e){
     if(barcode && !document.getElementById('pBarcode').value.trim()){
       document.getElementById('pBarcode').value = barcode;
     }
+    const price = (typeof result.price === 'number' && result.price > 0) ? result.price : null;
+    if(price && !document.getElementById('pPrice').value){
+      document.getElementById('pPrice').value = price;
+    }
+    if(typeof result.taxable === 'boolean') setTaxableMode(result.taxable);
 
-    if(name){
+    if(name || price){
       alertBox.className = 'price-alert same';
-      alertBox.textContent = `✔ تعرّفنا عليه: ${name}`;
+      const extras = [];
+      if(price) extras.push(`${t('priceLabelPiece').replace(/[()]/g,'')}: ${price}`);
+      if(typeof result.taxable === 'boolean') extras.push(result.taxable ? '🧾 عليه ضريبة' : '🚫 معفى من الضريبة');
+      alertBox.textContent = `✔ ${name || ''}${extras.length ? ' — ' + extras.join(' · ') : ''}` + (result.priceIncludesTax ? ' ⚠️ السعر شامل الضريبة، تأكد منه' : '');
       // الباركود غالباً خلف المنتج، فإذا ما انقرأ من الصورة نفتح ماسح الباركود تلقائياً
-      if(!document.getElementById('pBarcode').value.trim()){
+      if(name && !document.getElementById('pBarcode').value.trim()){
         showToast('الحين امسح الباركود (خلف المنتج) 📷');
         setTimeout(()=>{ openScanner(); }, 700);
       }
