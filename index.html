@@ -822,7 +822,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v54'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v55'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -1712,7 +1712,7 @@ function renderWarrantyList(){
           <div class="trip-store">${escapeHtml(w.name)}</div>
           <div class="trip-date">${w.purchaseDate||''} ${w.expiryDate ? '· ' + (expired ? t('warrantyExpired') : t('warrantyActive')+' '+w.expiryDate) : ''}</div>
         </div>
-        ${w.image ? `<img src="${w.image}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;">` : ''}
+        ${w.image ? `<img src="${safeImg(w.image)}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;">` : ''}
       </div>
       <div class="trip-actions">
         <button class="danger" onclick="deleteWarrantyItem('${w.id}')">🗑 حذف</button>
@@ -1725,7 +1725,7 @@ function viewWarrantyImage(id){
   const w = warrantyCache.find(x=>x.id===id);
   if(!w || !w.image) return;
   const win = window.open('');
-  if(win) win.document.write(`<img src="${w.image}" style="max-width:100%;">`);
+  if(win) win.document.write(`<img src="${safeImg(w.image)}" style="max-width:100%;">`);
 }
 
 async function deleteWarrantyItem(id){
@@ -1917,7 +1917,7 @@ async function handleAiProductPhoto(e){
 
   try{
     // صورة للعرض/الحفظ (جودة أعلى شوي)، وصورة ثانية مرسلة للذكاء الاصطناعي
-    const displayImage = await compressImageFile(file, 900, 0.7);
+    const displayImage = await compressImageFile(file);
     const aiImage = await compressImageFile(file, 1024, 0.85);
 
     // لا نستبدل صورة المنتج لو موجودة (مثلاً لما نصوّر لوحة السعر بعد صورة المنتج)
@@ -2099,7 +2099,7 @@ function renderCart(){
   }
   list.innerHTML = state.items.map(i=>`
     <div class="receipt-line">
-      ${i.image ? `<img class="thumb" src="${i.image}">` : ''}
+      ${i.image ? `<img class="thumb" src="${safeImg(i.image)}">` : ''}
       <span class="qty">${formatQty(i)}</span>
       <span class="name">${escapeHtml(trName(i.name))} ${i.taxable===false ? `<span style="color:var(--amber);font-size:10px;font-weight:700;">${t('exemptTag')}</span>` : ''} ${i.discount>0 ? `<span style="color:var(--red);font-size:10px;font-weight:700;">🏷️ -${fmt(i.discount)}</span>` : ''}</span>
       <span class="dots"></span>
@@ -2286,15 +2286,20 @@ function renderPrepGallery(){
     box.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px;padding:14px 0;">${t('noSavedImages')}</div>`;
     return;
   }
-  box.innerHTML = unique.slice(0,60).map(p=>`
-    <div class="gallery-card" onclick="quickAddToPrepFromGallery('${p.name.replace(/'/g,"\\'")}')">
-      <img src="${p.image}">
+  galleryShown = unique.slice(0,60);
+  box.innerHTML = galleryShown.map((p,gi)=>`
+    <div class="gallery-card" onclick="quickAddToPrepFromGallery(${gi})">
+      <img src="${safeImg(p.image)}">
       <div class="gname">${escapeHtml(trName(p.name))}</div>
     </div>
   `).join('');
 }
 
-function quickAddToPrepFromGallery(name){
+let galleryShown = [];
+function quickAddToPrepFromGallery(gi){
+  const gp = galleryShown[gi];
+  if(!gp) return;
+  const name = gp.name;
   if(prepListCache.some(p=>p.name.trim().toLowerCase()===name.trim().toLowerCase())){
     showToast(t('alreadyInList'));
     return;
@@ -2358,7 +2363,7 @@ function renderCategoryModalItems(){
     <div class="prep-card ${p.checked?'checked':''}">
       <div class="prep-card-top">
         <input type="checkbox" ${p.checked?'checked':''} onchange="togglePrepItem('${p.id}')" style="width:19px;height:19px;flex-shrink:0;accent-color:var(--green);">
-        ${p.image ? `<img class="thumb" src="${p.image}" style="width:38px;height:38px;border-radius:8px;">` : ''}
+        ${p.image ? `<img class="thumb" src="${safeImg(p.image)}" style="width:38px;height:38px;border-radius:8px;">` : ''}
         <span class="name" style="flex:1;font-weight:700;font-size:13.5px;${p.checked?'text-decoration:line-through;color:var(--muted);':''}">${escapeHtml(trName(p.name))}</span>
         <button class="del" onclick="deletePrepItem('${p.id}')">✕</button>
       </div>
@@ -2790,7 +2795,7 @@ function renderStoresAdminList(){
   const box = document.getElementById('storesList');
   if(!storesCache.length){ box.innerHTML = '<div class="receipt-empty">ما فيه متاجر مضافة بعد</div>'; return; }
   box.innerHTML = storesCache.map(s=>{
-    if(editingStoreId === s.id){
+    if(editingStoreId === s.id && isSafeId(s.id)){
       return `
         <div class="bulk-row">
           <div class="bulk-fields">
@@ -2806,8 +2811,8 @@ function renderStoresAdminList(){
         <div class="bulk-fields">
           <div style="font-weight:600;font-size:13px;">${escapeHtml(s.name)}</div>
         </div>
-        <button class="edit-btn" onclick="editingStoreId='${s.id}'; renderStoresAdminList();">✏️</button>
-        <button class="bulk-del" onclick="deleteStore('${s.id}')">🗑</button>
+        ${isSafeId(s.id) ? `<button class="edit-btn" onclick="editingStoreId='${s.id}'; renderStoresAdminList();">✏️</button>` : ''}
+        <button class="bulk-del" data-id="${escapeHtml(s.id)}" onclick="deleteStore(this.dataset.id)">🗑</button>
       </div>
     `;
   }).join('');
@@ -3094,11 +3099,11 @@ function renderProductMgmtList(){
   const box = document.getElementById('productMgmtList');
   if(!list.length){ box.innerHTML = '<div class="receipt-empty">ما فيه نتائج</div>'; return; }
   box.innerHTML = list.slice(0,100).map(p=>{
-    if(editingProductMgmtId === p.id){
+    if(editingProductMgmtId === p.id && isSafeId(p.id)){
       return `
         <div class="bulk-row" style="flex-wrap:wrap;">
           <div class="bulk-thumb" onclick="document.getElementById('mgmtFile-${p.id}').click()">
-            ${p.image ? `<img id="mgmtPreview-${p.id}" src="${p.image}">` : `<span id="mgmtPreview-${p.id}">📷</span>`}
+            ${p.image ? `<img id="mgmtPreview-${p.id}" src="${safeImg(p.image)}">` : `<span id="mgmtPreview-${p.id}">📷</span>`}
           </div>
           <input type="file" id="mgmtFile-${p.id}" accept="image/*" style="display:none" onchange="handleMgmtImagePick('${p.id}', event)">
           <div class="bulk-fields">
@@ -3115,13 +3120,13 @@ function renderProductMgmtList(){
     const catInfo = CATEGORIES.find(c=>c.id===(p.category||'uncategorized'));
     return `
       <div class="bulk-row">
-        <div class="bulk-thumb">${p.image ? `<img src="${p.image}">` : '📦'}</div>
+        <div class="bulk-thumb">${p.image ? `<img src="${safeImg(p.image)}">` : '📦'}</div>
         <div class="bulk-fields">
           <div style="font-weight:600;font-size:13px;">${escapeHtml(p.name)}</div>
-          <div style="font-size:11px;color:var(--muted);">${p.barcode ? 'باركود: '+p.barcode : 'بدون باركود'} · ${catInfo ? catInfo.ar : ''}</div>
+          <div style="font-size:11px;color:var(--muted);">${p.barcode ? 'باركود: '+escapeHtml(p.barcode) : 'بدون باركود'} · ${catInfo ? catInfo.ar : ''}</div>
         </div>
-        <button class="edit-btn" onclick="startEditProduct('${p.id}')">✏️</button>
-        <button class="bulk-del" onclick="deleteGlobalProduct('${p.id}')">🗑</button>
+        ${isSafeId(p.id) ? `<button class="edit-btn" onclick="startEditProduct('${p.id}')">✏️</button>` : ''}
+        <button class="bulk-del" data-id="${escapeHtml(p.id)}" onclick="deleteGlobalProduct(this.dataset.id)">🗑</button>
       </div>
     `;
   }).join('');
@@ -3291,7 +3296,7 @@ function viewTripReceiptImage(id){
   const trip = tripsCache[id];
   if(!trip || !trip.receiptImage) return;
   const win = window.open('');
-  if(win) win.document.write(`<img src="${trip.receiptImage}" style="max-width:100%;">`);
+  if(win) win.document.write(`<img src="${safeImg(trip.receiptImage)}" style="max-width:100%;">`);
 }
 
 async function toggleTrip(id, cardEl){
@@ -3304,7 +3309,7 @@ async function toggleTrip(id, cardEl){
       const tc = currencyByCode(trip.currency);
       box.innerHTML = trip.items.map(i=>`
         <div class="receipt-line">
-          ${i.image ? `<img class="thumb" src="${i.image}">` : ''}
+          ${i.image ? `<img class="thumb" src="${safeImg(i.image)}">` : ''}
           <span class="qty">${formatQty(i)}</span>
           <span class="name">${escapeHtml(trName(i.name))}</span>
           <span class="dots"></span>
@@ -3389,7 +3394,7 @@ async function shareTripPDF(id){
       <div style="font-size:11px;color:#8B84A8;margin-bottom:12px;">${trip.date} · ${tc.name} (${tc.symbol} ${tc.code})</div>
       ${trip.items.map(i=>`
         <div style="display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dotted #E1DBF0;font-size:13px;">
-          ${i.image ? `<img src="${i.image}" style="width:26px;height:26px;border-radius:6px;object-fit:cover;flex-shrink:0;">` : ''}
+          ${i.image ? `<img src="${safeImg(i.image)}" style="width:26px;height:26px;border-radius:6px;object-fit:cover;flex-shrink:0;">` : ''}
           <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#8B84A8;">${formatQty(i)}</span>
           <span style="flex:1;font-weight:600;">${escapeHtml(i.name)}</span>
           <span style="font-family:'JetBrains Mono',monospace;font-weight:700;">${fmt(i.price*i.qty, tc)}</span>
@@ -3466,7 +3471,15 @@ async function shareTripPDF(id){
 }
 
 function escapeHtml(s){
-  return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// يسمح فقط بصور base64 حقيقية — يمنع حقن كود عبر حقل الصورة
+function safeImg(src){
+  return (typeof src==='string' && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(src)) ? src : '';
+}
+// معرّف آمن للاستخدام داخل onclick/id (بدون علامات اقتباس أو رموز HTML)
+function isSafeId(id){
+  return typeof id==='string' && id.length>0 && !/['"<>`\\&]/.test(id);
 }
 
 /* ---- Barcode camera scanning (best-effort; falls back to manual entry) ---- */
