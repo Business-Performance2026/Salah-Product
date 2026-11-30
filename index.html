@@ -822,7 +822,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v52'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v53'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -1939,6 +1939,11 @@ async function handleAiProductPhoto(e){
     if(name){
       alertBox.className = 'price-alert same';
       alertBox.textContent = `✔ تعرّفنا عليه: ${name}`;
+      // الباركود غالباً خلف المنتج، فإذا ما انقرأ من الصورة نفتح ماسح الباركود تلقائياً
+      if(!document.getElementById('pBarcode').value.trim()){
+        showToast('الحين امسح الباركود (خلف المنتج) 📷');
+        setTimeout(()=>{ openScanner(); }, 700);
+      }
     } else {
       alertBox.className = 'price-alert up';
       alertBox.textContent = 'ما قدرنا نقرأ اسم المنتج من الصورة — اكتبه يدويًا';
