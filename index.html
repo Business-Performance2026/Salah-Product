@@ -80,6 +80,7 @@ header .brand .sub{
   color:#fff;background:linear-gradient(90deg, var(--green), var(--green-dark));
   border-bottom:3px solid var(--amber);
 }
+.h2-note{font-family:'Cairo';font-weight:600;font-size:10.5px;color:#FFD9A8;opacity:.95;text-align:left;line-height:1.3;}
 .admin-section-header{
   display:flex;align-items:center;justify-content:space-between;cursor:pointer;
 }
@@ -405,7 +406,7 @@ input:focus{outline:none;border-color:var(--green);}
 
 
     <div class="card">
-      <h2 data-i18n="addProduct">إضافة منتج</h2>
+      <h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><span data-i18n="addProduct">إضافة منتج</span><span class="h2-note" data-i18n="aiQuickHint">✨ أضف بسرعة بالذكاء الاصطناعي</span></h2>
       <div class="editing-banner" id="editingBanner">
         <span data-i18n="editingBanner">✏️ تعديل منتج بالسلة</span>
         <button onclick="cancelEdit()" data-i18n="cancelEdit">إلغاء التعديل</button>
@@ -822,7 +823,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v55'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v56'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -1181,7 +1182,7 @@ const I18N = {
     tabCart:'السلة', tabHistory:'السجل', tabPrep:'الروشن', tabReports:'📊 تقارير', tabWarranty:'🛡️ الضمان',
     shopInfo:'معلومات التسوق', storeNameLabel:'اسم المحل', storeNamePh:'مثال: سوبر ماركت الرحمة',
     dateLabel:'التاريخ', budgetLabel:'حدد ميزانية تسوقك (اختياري)', budgetPh:'مثال: 300',
-    addProduct:'إضافة منتج', editingBanner:'✏️ تعديل منتج بالسلة', cancelEdit:'إلغاء التعديل',
+    addProduct:'إضافة منتج', aiQuickHint:'✨ أضف بسرعة بالذكاء الاصطناعي', editingBanner:'✏️ تعديل منتج بالسلة', cancelEdit:'إلغاء التعديل',
     barcodeLabel:'الباركود (اختياري)', barcodePh:'امسحه بالكاميرا أو اكتبه يدويًا', aiScanTitle:'تعرّف على المنتج بالذكاء الاصطناعي',
     productNameLabel:'اسم المنتج', productNamePh:'مثال: حليب', qtyLabel:'الكمية',
     unitPiece:'🔢 بالقطعة', unitKg:'⚖️ بالوزن (كجم)', priceLabelPiece:'السعر (للقطعة)', priceLabelKg:'السعر لكل كيلو',
@@ -1223,7 +1224,7 @@ const I18N = {
     tabCart:'Cart', tabHistory:'History', tabPrep:'To-Buy List', tabReports:'📊 Reports', tabWarranty:'🛡️ Warranty',
     shopInfo:'Shopping Info', storeNameLabel:'Store Name', storeNamePh:'e.g. Rahma Supermarket',
     dateLabel:'Date', budgetLabel:'Set your shopping budget (optional)', budgetPh:'e.g. 300',
-    addProduct:'Add Product', editingBanner:'✏️ Editing item in cart', cancelEdit:'Cancel Edit',
+    addProduct:'Add Product', aiQuickHint:'✨ Add fast with AI', editingBanner:'✏️ Editing item in cart', cancelEdit:'Cancel Edit',
     barcodeLabel:'Barcode (optional)', barcodePh:'Scan with camera or type manually', aiScanTitle:'Identify product with AI',
     productNameLabel:'Product Name', productNamePh:'e.g. Milk', qtyLabel:'Quantity',
     unitPiece:'🔢 By Piece', unitKg:'⚖️ By Weight (kg)', priceLabelPiece:'Price (per piece)', priceLabelKg:'Price per kg',
