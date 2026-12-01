@@ -15,8 +15,16 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;900&family=Cairo:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;900&family=Cairo:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap"></noscript>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;900&family=Cairo:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap');
+#splash{position:fixed;inset:0;z-index:99999;background:#F8F6FC;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity .35s ease;}
+#splash.hide{opacity:0;pointer-events:none;}
+#splash img{width:84px;height:84px;border-radius:20px;box-shadow:0 6px 22px rgba(75,63,158,.25);}
+.splash-spin{width:26px;height:26px;border:3px solid #E1DBF0;border-top-color:#4B3F9E;border-radius:50%;animation:splashSpin .8s linear infinite;}
+@keyframes splashSpin{to{transform:rotate(360deg);}}
 
 :root{
   --paper:#F8F6FC;
@@ -335,6 +343,8 @@ input:focus{outline:none;border-color:var(--green);}
 </style>
 </head>
 <body>
+
+<div id="splash"><img src="icon-192.png" alt=""><div class="splash-spin"></div></div>
 
 <!-- Firebase SDK (compat build, no bundler needed) -->
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
@@ -808,7 +818,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v58'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v59'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -1098,16 +1108,28 @@ auth.onAuthStateChanged(async (user)=>{
     document.getElementById('userLabel').textContent = user.displayName || (user.email||'').split('@')[0];
     document.getElementById('authUsername').value = '';
     document.getElementById('authPassword').value = '';
-    await loadDraft();
-    loadHistory();
-    loadProductsCache();
-    loadCurrencyPreference();
-    loadStores();
-    loadLanguagePreference();
-    await loadCategories();
-    renderCategoryBadges();
-    checkAdminStatus();
-    loadBroadcast();
+    isStartingUp = true;
+    startupBasketData = basketData || {};
+    try{
+      await loadDraft();
+      loadProductsCache();   // ثقيل — نكمل خلفه بدون انتظار
+      loadStores();
+      const startupTasks = [
+        loadHistory(),
+        loadCurrencyPreference(),
+        loadLanguagePreference(),
+        (async()=>{ await loadCategories(); renderCategoryBadges(); })(),
+        checkAdminStatus(),
+        loadBroadcast(),
+        (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve()
+      ];
+      // ننتظر كل شي يجهز (بحد أقصى 2.5 ثانية) عشان تنعرض الشاشة دفعة وحدة بدون قفزات
+      await Promise.race([Promise.allSettled(startupTasks), new Promise(r=>setTimeout(r,2500))]);
+    }catch(e){ console.error('startup error', e); }
+    isStartingUp = false;
+    startupBasketData = null;
+    renderSavingsTeaser(); renderCart(); renderSummary();
+    hideSplash();
   } else {
     isAdminUser = false;
     document.getElementById('tabAdmin').style.display = 'none';
@@ -1115,8 +1137,18 @@ auth.onAuthStateChanged(async (user)=>{
     document.getElementById('authChoiceScreen').style.display = 'block';
     clearAuthMsg();
     document.getElementById('authModal').classList.add('open');
+    hideSplash();
   }
 });
+
+function hideSplash(){
+  const sp = document.getElementById('splash');
+  if(!sp || sp.dataset.done) return;
+  sp.dataset.done = '1';
+  sp.classList.add('hide');
+  setTimeout(()=>{ sp.style.display = 'none'; }, 400);
+}
+setTimeout(hideSplash, 4000); // شبكة أمان: ما تعلق الشاشة أبداً
 
 function todayISO(){ return new Date().toISOString().slice(0,10); }
 
@@ -1280,11 +1312,19 @@ async function toggleLanguage(){
   refreshDynamicTranslatedViews();
 }
 
+let isStartingUp = false;
+let startupBasketData = null;
+async function getBasketData(){
+  if(isStartingUp && startupBasketData) return startupBasketData;
+  const doc = await basketRef().get();
+  return doc.exists ? doc.data() : {};
+}
+
 async function loadLanguagePreference(){
   if(!currentUser) return;
   try{
-    const doc = await basketRef().get();
-    const saved = doc.exists && doc.data().lang;
+    const bd = await getBasketData();
+    const saved = bd.lang;
     if(saved){ currentLang = saved; localStorage.setItem('appLang', saved); }
   }catch(e){}
   applyStaticTranslations();
@@ -1341,7 +1381,7 @@ async function runPendingTranslations(){
   if(currentLang === 'en') refreshDynamicTranslatedViews();
 }
 
-let currentCurrency = CURRENCIES[0]; // fallback مبدئي (يتحدد أوتوماتيكياً أو يدوياً بعدين)
+let currentCurrency = CURRENCIES.find(c=>c.code===localStorage.getItem('appCurrencyCode')) || CURRENCIES[0]; // آخر عملة محفوظة بالجهاز (عشان ما تقفز الشاشة)
 let currentDefaultTax = 0;
 
 function fmt(n, currOverride){
@@ -1354,28 +1394,28 @@ function currencyByCode(code){
 }
 
 function updateCurrencyBadge(){
+  try{ localStorage.setItem('appCurrencyCode', currentCurrency.code); }catch(e){}
   document.getElementById('currencyBadgeBtn').textContent = '🌍 ' + currentCurrency.symbol + ' (' + currentCurrency.code + ')';
 }
 
 async function loadCurrencyPreference(){
   if(!currentUser) return;
   try{
-    const doc = await basketRef().get();
-    const data = doc.exists ? doc.data() : {};
+    const data = await getBasketData();
     currentDefaultTax = typeof data.defaultTaxPercent === 'number' ? data.defaultTaxPercent : 0;
     const savedCode = data.currency;
     if(savedCode){
       const found = CURRENCIES.find(c=>c.code===savedCode);
       if(found) currentCurrency = found;
       updateCurrencyBadge();
-      renderCart(); renderSummary(); loadHistory();
+      renderCart(); renderSummary(); if(!isStartingUp) loadHistory();
       return;
     }
   }catch(e){ console.error(e); }
   // ما فيه تفضيل محفوظ — نحاول نكتشف الدولة من الإنترنت تلقائياً
   await detectCurrencyByIP();
   updateCurrencyBadge();
-  renderCart(); renderSummary(); loadHistory();
+  renderCart(); renderSummary(); if(!isStartingUp) loadHistory();
 }
 
 async function saveDefaultTax(){
@@ -1448,7 +1488,7 @@ async function saveDraft(){
 async function loadDraft(){
   if(!currentUser) return;
   state = { store:'', date: todayISO(), taxPercent:'', discount:'', items:[] };
-  try{ await basketRef().set({draft: state}, {merge:true}); }catch(e){ console.error(e); }
+  basketRef().set({draft: state}, {merge:true}).catch(e=>console.error(e)); // بدون انتظار — ما نوقف الشاشة عليها
   document.getElementById('storeName').value = '';
   document.getElementById('tripDate').value = state.date;
     renderCart(); renderSummary();
@@ -1456,6 +1496,7 @@ async function loadDraft(){
 
 document.addEventListener('DOMContentLoaded', ()=>{
   applyStaticTranslations();
+  updateCurrencyBadge();
   document.getElementById('tripDate').value = todayISO();
   document.getElementById('storeName').addEventListener('input', e=>{ state.store=e.target.value; saveDraft(); });
   document.getElementById('tripDate').addEventListener('input', e=>{ state.date=e.target.value; saveDraft(); });
