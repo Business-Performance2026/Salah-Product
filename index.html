@@ -217,6 +217,7 @@ input:focus{outline:none;border-color:var(--green);}
   align-items:center;justify-content:center;z-index:50;padding:20px;
 }
 .modal-bg.open{display:flex;}
+#scanModal{z-index:55;} /* فوق نافذة الفئة لما نمسح الباركود من قائمة الروشن */
 .modal{background:#fff;border-radius:16px;padding:16px;max-width:400px;width:100%;text-align:center;}
 .modal video{width:100%;border-radius:10px;background:#000;max-height:280px;}
 .modal p{font-size:13px;color:var(--muted);margin:10px 0;}
@@ -824,7 +825,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v61'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v62'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -2468,6 +2469,14 @@ async function handlePrepAiPhoto(e){
     } else {
       showToast('ما قدرنا نقرأ السعر من الصورة — اكتبه يدويًا');
     }
+    // منتج جديد (ما له باركود محفوظ)؟ نطلب مسح الباركود على طول، نفس فكرة إضافة منتج جديد
+    const knownWithBarcode = productsCache.some(kp=>kp.barcode && kp.name.trim().toLowerCase()===item.name.trim().toLowerCase());
+    if(!item.barcode && !knownWithBarcode && ('BarcodeDetector' in window)){
+      setTimeout(()=>{
+        showToast('الحين امسح الباركود (خلف المنتج) 📷');
+        openScanner('prep:' + id);
+      }, 900);
+    }
   }catch(err){
     console.error('prep AI scan error:', err);
     showToast(err && err.code === 'functions/resource-exhausted' ? err.message : 'صار خطأ بقراءة الصورة — اكتب السعر يدويًا');
@@ -2475,6 +2484,19 @@ async function handlePrepAiPhoto(e){
     prepScanBusyId = null;
     if(document.getElementById('categoryModal').classList.contains('open')) renderCategoryModalItems();
   }
+}
+
+function onPrepBarcodeScanned(id, code){
+  const item = prepListCache.find(p=>p.id===id);
+  if(!item) return;
+  item.barcode = code;
+  const known = productsCache.find(kp=>kp.barcode===code);
+  if(known){
+    if(!item.image && known.image) item.image = known.image;
+    if((item.price==='' || item.price==null) && known.price!=null) item.price = known.price;
+  }
+  savePrepList();
+  if(document.getElementById('categoryModal').classList.contains('open')) renderCategoryModalItems();
 }
 
 async function savePrepList(){
@@ -3602,8 +3624,13 @@ async function openScanner(targetId){
         try{
           const codes = await detector.detect(video);
           if(codes.length){
-            document.getElementById(targetId).value = codes[0].rawValue;
-            if(targetId === 'pBarcode') checkBarcodePrice(true);
+            const scannedCode = codes[0].rawValue;
+            if(targetId.indexOf('prep:') === 0){
+              onPrepBarcodeScanned(targetId.slice(5), scannedCode);
+            } else {
+              document.getElementById(targetId).value = scannedCode;
+              if(targetId === 'pBarcode') checkBarcodePrice(true);
+            }
             closeScanner();
             showToast('تم مسح الباركود ✔');
           }
