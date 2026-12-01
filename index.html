@@ -89,6 +89,10 @@ header .brand .sub{
   border-bottom:3px solid var(--amber);
 }
 .h2-note{font-family:'Cairo';font-weight:600;font-size:10.5px;color:#FFD9A8;opacity:.95;text-align:left;line-height:1.3;}
+.gcat-row{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:6px;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+.gcat-row::-webkit-scrollbar{display:none;}
+.gcat-chip{flex-shrink:0;border:1.5px solid var(--line);background:var(--paper-2);color:var(--ink);border-radius:999px;padding:5px 12px;font-family:'Cairo';font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;}
+.gcat-chip.active{background:var(--green);border-color:var(--green);color:#fff;}
 .admin-section-header{
   display:flex;align-items:center;justify-content:space-between;cursor:pointer;
 }
@@ -497,6 +501,7 @@ input:focus{outline:none;border-color:var(--green);}
 
       <div style="margin-bottom:12px;">
         <label style="font-size:12.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;" data-i18n="quickPick">🖼️ اختيار سريع بالصور</label>
+        <div id="prepGalleryCats" class="gcat-row"></div>
         <input type="text" id="prepGallerySearch" placeholder="دوّر بالصور..." oninput="renderPrepGallery()" style="margin-bottom:8px;" data-i18n-placeholder="searchImages">
         <div id="prepGallery" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:220px;overflow-y:auto;padding-bottom:4px;"></div>
       </div>
@@ -818,7 +823,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v59'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v60'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -1210,7 +1215,7 @@ const I18N = {
     addToCart:'+ أضف للسلة', addToCartEdit:'💾 حفظ التعديل',
     yourPurchases:'🧾 مشترياتك', clearCart:'مسح السلة', cartEmpty:'السلة فاضية — ابدأ بإضافة منتج',
     prepListTitle:'قائمة الروشن', prepListDesc:'جهّزها من البيت قبل لا تروح السوق، وعلّم على كل شي أول ما تحطه بالسلة.',
-    quickPick:'🖼️ اختيار سريع بالصور', searchImages:'دوّر بالصور...', manualEntry:'مو موجود؟ اكتب اسم المنتج يدوياً',
+    quickPick:'🖼️ اختيار سريع بالصور', allCats:'الكل', searchImages:'دوّر بالصور...', manualEntry:'مو موجود؟ اكتب اسم المنتج يدوياً',
     yourList:'قائمتك', clearAll:'مسح الكل', prepEmpty:'القائمة فاضية — أضف أول منتج تبي تشتريه',
     tapCategoryHint:'اضغط على فئة عشان تضيف أو تشوف منتجاتها',
     taxRate:'نسبة الضريبة', itemCount:'عدد المنتجات', subtotal:'المجموع قبل الضريبة', tax:'الضريبة',
@@ -1252,7 +1257,7 @@ const I18N = {
     addToCart:'+ Add to Cart', addToCartEdit:'💾 Save Changes',
     yourPurchases:'🧾 Your Purchases', clearCart:'Clear Cart', cartEmpty:'Cart is empty — start by adding a product',
     prepListTitle:'To-Buy List', prepListDesc:'Prepare it at home before you go shopping, and check off items as you add them to your cart.',
-    quickPick:'🖼️ Quick Pick by Image', searchImages:'Search images...', manualEntry:'Not found? Type the product name manually',
+    quickPick:'🖼️ Quick Pick by Image', allCats:'All', searchImages:'Search images...', manualEntry:'Not found? Type the product name manually',
     yourList:'Your List', clearAll:'Clear All', prepEmpty:'List is empty — add the first product you want to buy',
     tapCategoryHint:'Tap a category to add or view its products',
     taxRate:'Tax Rate', itemCount:'Item Count', subtotal:'Subtotal (before tax)', tax:'Tax',
@@ -2298,11 +2303,34 @@ async function loadPrepList(){
   renderPrepGallery();
 }
 
+let prepGalleryCat = 'all';
+function setPrepGalleryCat(id){
+  prepGalleryCat = id || 'all';
+  renderPrepGallery();
+}
+
 function renderPrepGallery(){
   const box = document.getElementById('prepGallery');
   if(!box) return;
   const q = (document.getElementById('prepGallerySearch').value || '').trim().toLowerCase();
-  const withImages = productsCache.filter(p=>p.image && (!q || p.name.toLowerCase().includes(q)));
+  const matchingSearch = productsCache.filter(p=>p.image && (!q || p.name.toLowerCase().includes(q)));
+
+  // شريحات الفئات (بس الفئات اللي فيها منتجات بصور)، عشان تشوف فئة وحدة بدون تشتيت
+  const counts = {};
+  matchingSearch.forEach(p=>{ const c = p.category || 'uncategorized'; counts[c] = (counts[c]||0)+1; });
+  if(prepGalleryCat !== 'all' && !counts[prepGalleryCat]) prepGalleryCat = 'all';
+  const chipsBox = document.getElementById('prepGalleryCats');
+  if(chipsBox){
+    const chips = [`<button type="button" class="gcat-chip ${prepGalleryCat==='all'?'active':''}" data-cat="all" onclick="setPrepGalleryCat(this.dataset.cat)">${t('allCats')}</button>`];
+    CATEGORIES.forEach(c=>{
+      if(!counts[c.id]) return;
+      const parts = splitCategoryIcon(currentLang==='en'?c.en:c.ar);
+      chips.push(`<button type="button" class="gcat-chip ${prepGalleryCat===c.id?'active':''}" data-cat="${escapeHtml(c.id)}" onclick="setPrepGalleryCat(this.dataset.cat)">${parts.icon} ${escapeHtml(parts.label)}</button>`);
+    });
+    chipsBox.innerHTML = chips.join('');
+  }
+
+  const withImages = prepGalleryCat==='all' ? matchingSearch : matchingSearch.filter(p=>(p.category||'uncategorized')===prepGalleryCat);
   const seen = new Set();
   const unique = [];
   withImages.forEach(p=>{
