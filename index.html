@@ -433,6 +433,7 @@ input:focus{outline:none;border-color:var(--green);}
         <div class="price-alert same" id="aiScanAlert" style="display:none;"></div>
       </div>
       <input type="file" id="aiProductPhoto" accept="image/*" capture="environment" style="display:none" onchange="handleAiProductPhoto(event)">
+      <input type="file" id="prepAiPhoto" accept="image/*" capture="environment" style="display:none" onchange="handlePrepAiPhoto(event)">
       <div class="row">
         <div class="field autocomplete-wrap">
           <label data-i18n="productNameLabel">اسم المنتج</label>
@@ -823,7 +824,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v60'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v61'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -2426,9 +2427,54 @@ function renderCategoryModalItems(){
       <div class="prep-card-fields">
         <input type="number" value="${p.qty||1}" min="0.001" step="1" onchange="updatePrepQty('${p.id}', this.value)" style="width:44px;" title="${t('qtyLabel')}">
         <input type="number" value="${p.price!=null && p.price!=='' ? p.price : ''}" placeholder="${t('priceLabelPiece')}" min="0" step="0.001" onchange="updatePrepField('${p.id}','price',this.value)" style="flex:1;background:var(--paper-2);border-radius:8px;" title="${t('priceLabelPiece')}">
+        <button type="button" class="icon-btn" style="width:34px;height:34px;font-size:15px;" onclick="scanPrepItem('${p.id}')" ${prepScanBusyId===p.id?'disabled':''} title="${t('aiScanTitle')}">${prepScanBusyId===p.id?'⏳':'✨'}</button>
       </div>
     </div>
   `).join('');
+}
+
+/* ---- قراءة السعر بالذكاء الاصطناعي من قائمة الروشن (تصوّر لوحة السعر على الرف) ---- */
+let prepScanTargetId = null;
+let prepScanBusyId = null;
+
+function scanPrepItem(id){
+  if(prepScanBusyId) return;
+  prepScanTargetId = id;
+  document.getElementById('prepAiPhoto').click();
+}
+
+async function handlePrepAiPhoto(e){
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  const id = prepScanTargetId;
+  prepScanTargetId = null;
+  if(!file || !id) return;
+  const item = prepListCache.find(p=>p.id===id);
+  if(!item) return;
+  prepScanBusyId = id;
+  renderCategoryModalItems();
+  try{
+    const aiImage = await compressImageFile(file, 1024, 0.85);
+    const res = await functions.httpsCallable('scanProduct')({ image: aiImage });
+    const r = (res && res.data) || {};
+    const gotPrice = (typeof r.price === 'number' && r.price > 0);
+    if(gotPrice) item.price = r.price;
+    if(typeof r.taxable === 'boolean') item.taxable = r.taxable;
+    if(r.barcode && !item.barcode) item.barcode = r.barcode;
+    if(!item.image){ try{ item.image = await compressImageFile(file); }catch(e2){} }
+    savePrepList();
+    if(gotPrice){
+      showToast(`✔ ${fmt(r.price)} ${currentCurrency.symbol}` + (r.priceIncludesTax ? ' ⚠️ شامل الضريبة، تأكد' : ''));
+    } else {
+      showToast('ما قدرنا نقرأ السعر من الصورة — اكتبه يدويًا');
+    }
+  }catch(err){
+    console.error('prep AI scan error:', err);
+    showToast(err && err.code === 'functions/resource-exhausted' ? err.message : 'صار خطأ بقراءة الصورة — اكتب السعر يدويًا');
+  }finally{
+    prepScanBusyId = null;
+    if(document.getElementById('categoryModal').classList.contains('open')) renderCategoryModalItems();
+  }
 }
 
 async function savePrepList(){
@@ -2458,7 +2504,7 @@ async function confirmPurchase(){
     const price = (!isNaN(enteredPrice) && enteredPrice>0) ? enteredPrice : (known ? known.price : 0);
     state.items.push({
       id: uid(), name: p.name, price, qty: p.qty||1,
-      unit: p.unit||'piece', barcode: p.barcode || (known ? known.barcode||'' : ''), taxable:true, image: p.image||''
+      unit: p.unit||'piece', barcode: p.barcode || (known ? known.barcode||'' : ''), taxable: (typeof p.taxable === 'boolean' ? p.taxable : true), image: p.image||''
     });
   });
 
