@@ -823,7 +823,7 @@ input:focus{outline:none;border-color:var(--green);}
 <script>
 /* ====== نظام كسر التخزين المؤقت: يحل مشكلة ظهور نسخة قديمة بالاختصار ====== */
 (function forceRefreshIfOutdated(){
-  const APP_VERSION = 'v56'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
+  const APP_VERSION = 'v57'; // ⚠️ لازم يتغيّر هذا الرقم مع كل نسخة جديدة من الملف
   const KEY = 'mushtriyati_app_version';
   const stored = localStorage.getItem(KEY);
   if(stored && stored !== APP_VERSION){
@@ -1781,9 +1781,9 @@ function findCheaperStore(barcode, name){
   Object.values(tripsCache).forEach(trip=>{
     if(!trip.store) return;
     (trip.items||[]).forEach(item=>{
-      const isMatch = barcode
-        ? item.barcode === barcode
-        : (item.name||'').trim().toLowerCase() === (name||'').trim().toLowerCase();
+      if((trip.currency||currentCurrency.code) !== currentCurrency.code) return; // ما نقارن عملات مختلفة
+      const sameName = !!name && (item.name||'').trim().toLowerCase() === (name||'').trim().toLowerCase();
+      const isMatch = (!!barcode && item.barcode === barcode) || sameName;
       if(isMatch && typeof item.price === 'number'){
         matches.push({store: trip.store, price: item.price, date: trip.date, currency: trip.currency});
       }
@@ -1807,10 +1807,35 @@ function showStoreComparisonAlert(barcode, name){
     box.style.display = 'none';
     return;
   }
-  const cc = currencyByCode(cheapest.currency);
-  box.className = 'price-alert down';
+  const cc = currencyByCode(cheapest.currency || currentCurrency.code);
+  const priceTxt = `${fmt(cheapest.price, cc)} ${cc.symbol}`;
+  const curPrice = parseFloat(document.getElementById('pPrice').value);
   box.style.display = 'flex';
-  box.textContent = `📍 هذا المنتج ألقيته أرخص بمحل "${cheapest.store}": ${fmt(cheapest.price, cc)} ${cc.symbol} (بتاريخ ${cheapest.date})`;
+  if(!isNaN(curPrice) && curPrice > 0){
+    const diff = curPrice - cheapest.price;
+    if(diff > 0.0005){
+      box.className = 'price-alert up';
+      box.textContent = `⚠️ أغلى بـ ${fmt(diff, cc)} ${cc.symbol} من محل "${cheapest.store}" (${priceTxt} بتاريخ ${cheapest.date})`;
+    } else {
+      box.className = 'price-alert down';
+      box.textContent = `✅ سعر ممتاز — أرخص أو يساوي أقل سعر شفته (${priceTxt} بمحل "${cheapest.store}")`;
+    }
+  } else {
+    box.className = 'price-alert down';
+    box.textContent = `📍 هذا المنتج ألقيته أرخص بمحل "${cheapest.store}": ${priceTxt} (بتاريخ ${cheapest.date})`;
+  }
+}
+
+function refreshStoreComparison(){
+  const name = (document.getElementById('pName').value || '').trim();
+  const barcode = (document.getElementById('pBarcode').value || '').trim();
+  if(!currentUser || (!name && !barcode)){ document.getElementById('storeAlert').style.display='none'; return; }
+  showStoreComparisonAlert(barcode, name);
+}
+let storeCmpTimer = null;
+function refreshStoreComparisonSoon(){
+  clearTimeout(storeCmpTimer);
+  storeCmpTimer = setTimeout(refreshStoreComparison, 350);
 }
 
 function selectSuggestion(idx){
@@ -1944,6 +1969,7 @@ async function handleAiProductPhoto(e){
       document.getElementById('pPrice').value = price;
     }
     if(typeof result.taxable === 'boolean') setTaxableMode(result.taxable);
+    refreshStoreComparison();
 
     if(name || price){
       alertBox.className = 'price-alert same';
@@ -1972,6 +1998,7 @@ async function handleAiProductPhoto(e){
 }
 
 document.addEventListener('input', (e)=>{
+  if(e.target && (e.target.id==='pName' || e.target.id==='pPrice' || e.target.id==='storeName')) refreshStoreComparisonSoon();
   if(e.target && e.target.id==='pPrice' && refPriceInfo){
     const newPrice = parseFloat(e.target.value);
     if(!isNaN(newPrice) && newPrice>0) compareAndShow(newPrice, refPriceInfo);
